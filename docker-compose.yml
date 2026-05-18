@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: secguard-db
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - secguard-network
+
+  ml-service:
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    container_name: secguard-ml
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+    depends_on:
+      - mongodb
+    networks:
+      - secguard-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: secguard-app
+    ports:
+      - "3000:3000"
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/login-detector
+      - ML_SERVICE_URL=http://ml-service:8000
+      - JWT_SECRET=production_secret_key_change_me
+    depends_on:
+      - mongodb
+      - ml-service
+    networks:
+      - secguard-network
+
+volumes:
+  mongo-data:
+
+networks:
+  secguard-network:
+    driver: bridge

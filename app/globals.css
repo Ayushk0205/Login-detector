@@ -67,3 +67,25 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(129, 140, 248, 0.3);
 }
+
+/* Real-time alert toast animations */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(110%) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes shrink {
+  from { width: 100%; }
+  to   { width: 0%;   }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; transform: translateX(0);    }
+  to   { opacity: 0; transform: translateX(120%); }
+}

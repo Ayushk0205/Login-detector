@@ -5,14 +5,8 @@ export function middleware(request) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
 
-  // 1. Root Path Redirect to Dashboard or Login
-  if (pathname === "/") {
-    if (token) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
-    } else {
-      return NextResponse.redirect(new URL("/login", request.url));
-    }
-  }
+  // 1. Root Path is now public to display the beautiful landing page
+  // secured paths remain fully protected below
 
   // List of secured dashboard paths
   const securedPaths = [

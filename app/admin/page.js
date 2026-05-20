@@ -130,9 +130,9 @@ export default function AdminPage() {
           
           setLiveStream(data.logs);
           setStreamStats({
-            attempts: attemptsCount * 12 + 18, // Scaling up for cyber monitoring look
-            blocks: blockedCount * 3 + 2,
-            avgRisk: Math.min(100, Math.max(0, avgRiskScore + Math.floor(Math.random() * 10) - 5))
+            attempts: attemptsCount,
+            blocks: blockedCount,
+            avgRisk: avgRiskScore
           });
         }
       } catch (err) {
@@ -548,7 +548,7 @@ export default function AdminPage() {
                     {training ? <RotateCw className="w-4 h-4 animate-spin" /> : <BrainCircuit className="w-4 h-4" />}
                     <span>{training ? "Training Classifiers..." : "Retrain ML Engine Now"}</span>
                   </button>
-                  <span className="text-[9px] text-gray-500 text-center block mt-2">Active model: Logistic Regression + Heuristics Blend</span>
+                  <span className="text-[9px] text-gray-500 text-center block mt-2">Active model: Isolation Forest + Deterministic Heuristics Blend</span>
                 </div>
               </div>
 

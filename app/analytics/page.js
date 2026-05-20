@@ -1,29 +1,92 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from "recharts";
 import { TrendingUp, Percent, ShieldCheck, Activity } from "lucide-react";
 
 export default function AnalyticsPage() {
-  const [timeframe] = useState("7 Days");
+  const [mounted, setMounted] = React.useState(false);
+  const [loading, setLoading] = useState(true);
+  const [trendData, setTrendData] = useState([]);
+  const [distributionData, setDistributionData] = useState([
+    { range: "0-20% Risk", count: 0, fill: "#818cf8" },
+    { range: "21-40% Risk", count: 0, fill: "#6366f1" },
+    { range: "41-60% Risk", count: 0, fill: "#fbbf24" },
+    { range: "61-80% Risk", count: 0, fill: "#f59e0b" },
+    { range: "81-100% Risk", count: 0, fill: "#ef4444" }
+  ]);
+  const [stats, setStats] = useState({
+    totalAuthentications: "—",
+    anomaliesBlocked: "—",
+    highThreats: "—",
+    avgRiskMetric: "—",
+    riskChange: "—"
+  });
 
-  const trendData = [
-    { name: "Mon", Logins: 140, Anomalies: 2 },
-    { name: "Tue", Logins: 185, Anomalies: 5 },
-    { name: "Wed", Logins: 210, Anomalies: 1 },
-    { name: "Thu", Logins: 160, Anomalies: 8 },
-    { name: "Fri", Logins: 245, Anomalies: 4 },
-    { name: "Sat", Logins: 120, Anomalies: 0 },
-    { name: "Sun", Logins: 95,  Anomalies: 3 }
-  ];
+  useEffect(() => {
+    setMounted(true);
+    const fetchAnalytics = async () => {
+      try {
+        const res = await fetch("/api/analytics");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success) {
+            setTrendData(data.trendData);
+            setDistributionData(data.distributionData);
+            setStats(data.stats);
+          }
+        }
+      } catch (err) {
+        console.error("Analytics fetch error:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchAnalytics();
+  }, []);
 
-  const distributionData = [
-    { range: "0-20% Risk", count: 840, fill: "#818cf8" },
-    { range: "21-40% Risk", count: 120, fill: "#6366f1" },
-    { range: "41-60% Risk", count: 45,  fill: "#fbbf24" },
-    { range: "61-80% Risk", count: 15,  fill: "#f59e0b" },
-    { range: "81-100% Risk", count: 8,   fill: "#ef4444" }
+  if (!mounted) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center min-h-[60vh] text-gray-500 text-xs">
+          <span className="animate-pulse">Loading analytics visualization...</span>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  const statCards = [
+    {
+      label: "Total Authentications",
+      value: stats.totalAuthentications?.toLocaleString?.() ?? stats.totalAuthentications,
+      desc: "All-time login events recorded",
+      icon: Activity,
+      color: "text-indigo-400"
+    },
+    {
+      label: "Anomalies Blocked",
+      value: stats.anomaliesBlocked?.toLocaleString?.() ?? stats.anomaliesBlocked,
+      desc: `${stats.highThreats ?? "—"} high threat, rest suspicious`,
+      icon: Percent,
+      color: "text-red-400"
+    },
+    {
+      label: "Risk Mitigation Rate",
+      value: stats.totalAuthentications > 0
+        ? `${(100 - (stats.anomaliesBlocked / stats.totalAuthentications) * 100).toFixed(1)}%`
+        : "100.0%",
+      desc: "Events resolved without breach",
+      icon: ShieldCheck,
+      color: "text-indigo-500"
+    },
+    {
+      label: "Average Risk Metric",
+      value: stats.avgRiskMetric,
+      desc: stats.riskChange,
+      icon: TrendingUp,
+      color: "text-indigo-400"
+    }
   ];
 
   return (
@@ -35,25 +98,22 @@ export default function AnalyticsPage() {
             <p className="text-gray-500 text-xs mt-1">High-fidelity visualization modeling authentication patterns, anomaly volumes, and risk clusters.</p>
           </div>
           <span className="px-3 py-1 bg-white/[0.03] border border-white/[0.06] rounded-xl text-[11px] font-semibold text-gray-400">
-            Selected Range: {timeframe}
+            {loading ? "Syncing..." : "Live • Last 7 Days"}
           </span>
         </div>
 
         {/* Analytics stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {[
-            { label: "Total Authentications", value: "1,155", desc: "+14% vs previous week", icon: Activity, color: "text-indigo-400" },
-            { label: "Anomalies Blocked", value: "22", desc: "4 high threat, 18 suspicious", icon: Percent, color: "text-red-400" },
-            { label: "Risk Mitigation Rate", value: "100.0%", desc: "0 breach events logged", icon: ShieldCheck, color: "text-indigo-500" },
-            { label: "Average Risk Metric", value: "12.4%", desc: "-2.1% lower than average", icon: TrendingUp, color: "text-indigo-400" }
-          ].map((stat, i) => (
+          {statCards.map((stat, i) => (
             <div key={i} className="glass-panel p-5 rounded-2xl border-white/[0.08] hover:border-indigo-500/20 transition-all group">
               <div className="flex justify-between items-start">
                 <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{stat.label}</span>
                 <stat.icon className={`w-4.5 h-4.5 ${stat.color} group-hover:scale-110 transition-transform`} />
               </div>
               <div className="mt-2.5">
-                <span className="text-2xl font-bold text-white tracking-tight">{stat.value}</span>
+                <span className={`text-2xl font-bold text-white tracking-tight ${loading ? "animate-pulse text-gray-600" : ""}`}>
+                  {loading ? "..." : stat.value}
+                </span>
                 <p className="text-[10px] text-gray-500 mt-1">{stat.desc}</p>
               </div>
             </div>

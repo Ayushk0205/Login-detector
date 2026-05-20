@@ -1,20 +1,53 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import { Brain, Map, Cpu, Keyboard, Activity } from "lucide-react";
+import { Brain, Map, Cpu, Keyboard, Activity, RefreshCw } from "lucide-react";
 
 export default function RiskAnalysisPage() {
   const [selectedFeature, setSelectedFeature] = useState("TYPING");
+  const [telemetry, setTelemetry] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchTelemetry = async () => {
+      try {
+        const res = await fetch("/api/user/telemetry");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success) setTelemetry(data);
+        }
+      } catch (err) {
+        console.error("Risk telemetry fetch error:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchTelemetry();
+  }, []);
+
+  // Derive live values from telemetry
+  const avgTypingSpeed = telemetry?.recentActivities?.length > 0 ? "Live" : "No data";
+  const lastLoginCity = telemetry?.lastSuspicious?.detail?.split(",")[0] ?? "Unknown City";
+  const lastSuspiciousStatus = telemetry?.lastSuspicious?.status ?? "None";
+  const trustedDeviceCount = telemetry?.trustedDevices?.length ?? 0;
+  const latestDevice = telemetry?.trustedDevices?.[0];
+  const riskIndex = telemetry?.riskIndex ?? 0;
 
   return (
     <DashboardLayout>
       <div className="space-y-6 text-white max-w-5xl mx-auto">
         <div className="flex justify-between items-center border-b border-white/[0.06] pb-5">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white select-none">Risk & Feature Telemetry</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-white select-none">Risk &amp; Feature Telemetry</h1>
             <p className="text-gray-500 text-xs mt-1">Detailed analysis of active feature parameters evaluated by the Isolation Forest classifiers.</p>
           </div>
+          {loading && (
+            <span className="flex items-center space-x-1.5 text-[10px] text-indigo-400">
+              <RefreshCw className="w-3 h-3 animate-spin" />
+              <span>Syncing real data...</span>
+            </span>
+          )}
         </div>
 
         {/* Feature switcher tabs */}
@@ -61,22 +94,25 @@ export default function RiskAnalysisPage() {
                 Every user exhibits a unique typing signature determined by individual motor skills, fingers spacing, and keyboard latency. SecGuard captures keystroke press times and transitions to form a behavior profile.
               </p>
 
-              {/* Graphic stats */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
                 <div className="bg-[#0b0c13]/60 border border-white/[0.04] p-5 rounded-2xl">
                   <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-3">Model Capture Metrics</span>
                   <div className="space-y-3.5 text-xs text-gray-400">
                     <div className="flex justify-between border-b border-white/[0.03] pb-2">
-                      <span>Average Keys Speed:</span>
-                      <span className="text-indigo-400 font-semibold">145 WPM</span>
+                      <span>Captured Typing Events:</span>
+                      <span className="text-indigo-400 font-semibold">
+                        {loading ? "..." : (telemetry ? `${telemetry.recentActivities?.length ?? 0} sessions` : "No data")}
+                      </span>
                     </div>
                     <div className="flex justify-between border-b border-white/[0.03] pb-2">
-                      <span>Dwell Latency (Down-Up):</span>
-                      <span className="text-indigo-400 font-semibold">82 ms</span>
+                      <span>Trigger Variance Threshold:</span>
+                      <span className="text-indigo-400 font-semibold">{">"} 60% deviation</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Flight Latency (Up-Down):</span>
-                      <span className="text-indigo-400 font-semibold">120 ms</span>
+                      <span>Current Risk Index:</span>
+                      <span className={`font-semibold ${riskIndex > 5 ? 'text-red-400' : 'text-green-400'}`}>
+                        {loading ? "..." : `${riskIndex}/10`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -84,7 +120,7 @@ export default function RiskAnalysisPage() {
                 <div className="bg-[#0b0c13]/60 border border-white/[0.04] p-5 rounded-2xl flex flex-col justify-center items-center text-center">
                   <Brain className="w-8 h-8 text-indigo-400 mb-2" />
                   <span className="text-[11px] text-gray-300 font-semibold">Classification Vector</span>
-                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">Evaluates typing variations using real-time Euclidean distance anomaly models.</p>
+                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">Evaluates typing variations using real-time Isolation Forest anomaly scoring via the FastAPI ML microservice.</p>
                 </div>
               </div>
             </div>
@@ -109,12 +145,14 @@ export default function RiskAnalysisPage() {
                       <span className="text-indigo-400 font-semibold">800 km/h</span>
                     </div>
                     <div className="flex justify-between border-b border-white/[0.03] pb-2">
-                      <span>Evaluation Interval:</span>
-                      <span className="text-indigo-400 font-semibold">Haversine formula</span>
+                      <span>Last Flagged Location:</span>
+                      <span className="text-indigo-400 font-semibold">
+                        {loading ? "..." : (telemetry?.lastSuspicious ? lastLoginCity : "None on record")}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span>Out-of-Country Penalty:</span>
-                      <span className="text-indigo-400 font-semibold">+35% Risk Score</span>
+                      <span className="text-indigo-400 font-semibold">+40 Risk Score</span>
                     </div>
                   </div>
                 </div>
@@ -122,7 +160,11 @@ export default function RiskAnalysisPage() {
                 <div className="bg-[#0b0c13]/60 border border-white/[0.04] p-5 rounded-2xl flex flex-col justify-center items-center text-center">
                   <Activity className="w-8 h-8 text-indigo-400 mb-2" />
                   <span className="text-[11px] text-gray-300 font-semibold">Live IP Mapping</span>
-                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">Integrates with external geocoding networks to calculate velocities instantly.</p>
+                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">
+                    {telemetry?.lastSuspicious
+                      ? `Last anomaly: ${telemetry.lastSuspicious.status} at ${telemetry.lastSuspicious.timestamp}`
+                      : "No suspicious geo-velocity anomalies detected in your recent sessions."}
+                  </p>
                 </div>
               </div>
             </div>
@@ -143,16 +185,22 @@ export default function RiskAnalysisPage() {
                   <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-3">Fingerprint Checkpoints</span>
                   <div className="space-y-3.5 text-xs text-gray-400">
                     <div className="flex justify-between border-b border-white/[0.03] pb-2">
-                      <span>Canvas Drawing Hash:</span>
-                      <span className="text-indigo-400 font-semibold">Matched</span>
+                      <span>Trusted Device Profiles:</span>
+                      <span className="text-indigo-400 font-semibold">
+                        {loading ? "..." : `${trustedDeviceCount} registered`}
+                      </span>
                     </div>
                     <div className="flex justify-between border-b border-white/[0.03] pb-2">
-                      <span>Audio Context Frequency:</span>
-                      <span className="text-indigo-400 font-semibold">Validated</span>
+                      <span>Active Device:</span>
+                      <span className="text-indigo-400 font-semibold">
+                        {loading ? "..." : (latestDevice?.name ?? "Unknown")}
+                      </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>OS Platform Identifier:</span>
-                      <span className="text-indigo-400 font-semibold">Win32 x86_64</span>
+                      <span>Last Anomaly Action:</span>
+                      <span className={`font-semibold ${lastSuspiciousStatus === "BLOCKED" ? "text-red-400" : lastSuspiciousStatus === "CHALLENGED" ? "text-yellow-400" : "text-green-400"}`}>
+                        {loading ? "..." : lastSuspiciousStatus}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -160,7 +208,11 @@ export default function RiskAnalysisPage() {
                 <div className="bg-[#0b0c13]/60 border border-white/[0.04] p-5 rounded-2xl flex flex-col justify-center items-center text-center">
                   <Cpu className="w-8 h-8 text-indigo-400 mb-2" />
                   <span className="text-[11px] text-gray-300 font-semibold">Device Key Signatures</span>
-                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">Maintains cryptographically secured fingerprint keypairs in local store hashes.</p>
+                  <p className="text-[10px] text-gray-500 mt-1 max-w-xs">
+                    {trustedDeviceCount > 0
+                      ? `${trustedDeviceCount} cryptographically secured fingerprint profile${trustedDeviceCount > 1 ? "s" : ""} on record.`
+                      : "No trusted device fingerprints registered yet. Log in to begin profiling."}
+                  </p>
                 </div>
               </div>
             </div>

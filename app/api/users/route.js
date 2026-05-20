@@ -44,11 +44,20 @@ export async function PUT(req) {
 
     const updateFields = {};
     if (role !== undefined) updateFields.role = role;
-    if (isDisabled !== undefined) updateFields.isDisabled = isDisabled;
+    
+    if (isDisabled !== undefined) {
+      updateFields.isDisabled = isDisabled;
+      if (isDisabled === false) {
+        updateFields.loginAttempts = 0;
+        updateFields.lockUntil = null;
+      }
+    }
     
     if (password !== undefined && password !== "") {
       const salt = await bcrypt.genSalt(10);
       updateFields.passwordHash = await bcrypt.hash(password, salt);
+      updateFields.loginAttempts = 0;
+      updateFields.lockUntil = null;
     }
 
     const user = await User.findByIdAndUpdate(userId, updateFields, { new: true }).select("-passwordHash");

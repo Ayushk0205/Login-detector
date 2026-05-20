@@ -37,10 +37,11 @@ def analyze_login(data: LoginData):
 @app.post("/train")
 def trigger_training(user_id: str = "global"):
     try:
-        train_model(user_id)
+        sample_count = train_model(user_id)
         return {
             "status": "success",
-            "message": f"Isolation Forest model for user={user_id} trained successfully."
+            "message": f"Isolation Forest model for user={user_id} trained on {sample_count} samples.",
+            "sample_count": sample_count
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

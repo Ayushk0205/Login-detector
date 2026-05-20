@@ -64,7 +64,16 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 403 && data.verificationRequired) {
+          router.push(`/signup?email=${encodeURIComponent(data.email || email)}&step=verify`);
+          return;
+        }
         throw new Error(data.error || "Login failed");
+      }
+
+      if (data.challengeRequired) {
+        router.push(`/mfa?email=${encodeURIComponent(email)}&userId=${data.userId}`);
+        return;
       }
 
       if (data.user) {

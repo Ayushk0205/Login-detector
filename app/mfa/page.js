@@ -11,7 +11,7 @@ export default function MfaPage() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (code.length !== 6) {
       setError("Please enter a valid 6-digit verification code.");
@@ -21,18 +21,34 @@ export default function MfaPage() {
     setSubmitting(true);
     setError("");
 
-    // Simulate OTP checking
-    setTimeout(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const userId = urlParams.get("userId");
+
+      const res = await fetch("/api/auth/mfa-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, code })
+      });
+
+      const data = await res.json();
       setSubmitting(false);
-      if (code === "123456" || code === "000000") {
+
+      if (res.ok) {
         setSuccess(true);
+        if (data.user) {
+          localStorage.setItem("user", JSON.stringify(data.user));
+        }
         setTimeout(() => {
           window.location.href = "/dashboard";
         }, 1500);
       } else {
-        setError("Invalid OTP code. Please try again.");
+        setError(data.error || "Invalid OTP code. Please try again.");
       }
-    }, 1500);
+    } catch (err) {
+      setSubmitting(false);
+      setError("MFA server connection failed. Please try again.");
+    }
   };
 
   return (

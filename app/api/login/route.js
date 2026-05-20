@@ -32,6 +32,39 @@ export async function POST(req) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
+    const now = new Date();
+    if (user.lockUntil && user.lockUntil > now) {
+      const remainingTimeMs = user.lockUntil - now;
+      let remainingHours = Math.floor(remainingTimeMs / (1000 * 60 * 60));
+      let remainingMinutes = Math.ceil((remainingTimeMs % (1000 * 60 * 60)) / (1000 * 60));
+      
+      if (remainingMinutes === 60) {
+        remainingHours += 1;
+        remainingMinutes = 0;
+      }
+      
+      let timeString = "";
+      if (remainingHours > 0) {
+        if (remainingMinutes > 0) {
+          timeString = `${remainingHours} hour${remainingHours > 1 ? "s" : ""} and ${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}`;
+        } else {
+          timeString = `${remainingHours} hour${remainingHours > 1 ? "s" : ""}`;
+        }
+      } else {
+        timeString = `${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}`;
+      }
+
+      return NextResponse.json({
+        error: `Too many login attempts. This account is temporarily locked. Please try again in ${timeString}.`
+      }, { status: 403 });
+    }
+
+    if (user.lockUntil && user.lockUntil <= now) {
+      user.loginAttempts = 0;
+      user.lockUntil = undefined;
+      await user.save();
+    }
+
     if (user.isDisabled) {
       return NextResponse.json({ error: "This account has been disabled by system administration." }, { status: 403 });
     }
@@ -44,7 +77,22 @@ export async function POST(req) {
       return NextResponse.json({ error: "Security Restriction: Administrative accounts must authenticate through the dedicated Security Admin console." }, { status: 403 });
     }
 
+    const previousAttempts = user.loginAttempts || 0;
     const isMatch = await bcrypt.compare(password, user.passwordHash);
+
+    if (isMatch) {
+      if (user.loginAttempts > 0 || user.lockUntil) {
+        user.loginAttempts = 0;
+        user.lockUntil = undefined;
+        await user.save();
+      }
+    } else {
+      user.loginAttempts = (user.loginAttempts || 0) + 1;
+      if (user.loginAttempts >= 3) {
+        user.lockUntil = new Date(Date.now() + 5 * 60 * 60 * 1000);
+      }
+      await user.save();
+    }
     const eventStatus = isMatch ? "SUCCESS" : "FAILED";
 
     // 1. Fetch location data using geo ip lookup
@@ -145,7 +193,28 @@ export async function POST(req) {
       mlPrediction,
     });
 
-    // 9. If blocked, trigger Alert and return forbidden response
+    // 9. Handle password failure immediately if credentials do not match
+    if (!isMatch) {
+      if (user.loginAttempts >= 3) {
+        await Alert.create({
+          userId: user._id,
+          logId: log._id,
+          type: "BRUTE_FORCE",
+          riskScore: riskScore || 50,
+          resolved: false,
+        });
+
+        return NextResponse.json({
+          error: "Invalid credentials. Too many failed attempts. This account has been locked for 5 hours."
+        }, { status: 401 });
+      }
+      const attemptsRemaining = 3 - user.loginAttempts;
+      return NextResponse.json({
+        error: `Invalid credentials. ${attemptsRemaining} attempt${attemptsRemaining > 1 ? "s" : ""} remaining.`
+      }, { status: 401 });
+    }
+
+    // 10. If blocked, trigger Alert and return forbidden response
     if (finalStatus === "BLOCKED") {
       await Alert.create({
         userId: user._id,
@@ -157,19 +226,26 @@ export async function POST(req) {
       return NextResponse.json({ error: "Access blocked due to extreme cybersecurity threat flags." }, { status: 403 });
     }
 
-    // 10. If challenged, notify frontend
+    // 11. If challenged, notify frontend
+    // NOTE: If the user passed with 2 prior failures, log the low-intensity alert BEFORE returning.
+    if (previousAttempts === 2) {
+      await Alert.create({
+        userId: user._id,
+        logId: log._id,
+        type: "MULTIPLE_FAILURES",
+        riskScore: 25,
+        resolved: false,
+      });
+    }
+
     if (finalStatus === "CHALLENGED") {
       return NextResponse.json({
         message: "MFA challenge required",
         challengeRequired: true,
         riskScore,
         reasons,
+        userId: user._id,
       }, { status: 200 });
-    }
-
-    // 11. Handle password failure
-    if (!isMatch) {
-      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
     // 12. Log trusted device records

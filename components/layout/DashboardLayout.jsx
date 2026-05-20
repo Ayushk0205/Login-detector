@@ -17,6 +17,7 @@ import {
   BrainCircuit,
   Bell
 } from "lucide-react";
+import RealTimeAlertToasts from "@/components/RealTimeAlertToasts";
 
 export default function DashboardLayout({ children }) {
   const pathname = usePathname();
@@ -56,6 +57,7 @@ export default function DashboardLayout({ children }) {
 
   const [role, setRole] = React.useState("user");
   const [user, setUser] = React.useState({ name: "Robert Washington", email: "admin@example.com", role: "admin" });
+  const [unreadCount, setUnreadCount] = React.useState(0);
 
   React.useEffect(() => {
     try {
@@ -70,6 +72,25 @@ export default function DashboardLayout({ children }) {
     } catch (e) {
       console.error(e);
     }
+  }, []);
+
+  // Track unread alert count via SSE for the sidebar badge
+  React.useEffect(() => {
+    let es;
+    const connect = () => {
+      es = new EventSource("/api/alerts/stream");
+      es.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.type === "new_alerts" && payload.alerts?.length > 0) {
+            setUnreadCount(prev => prev + payload.alerts.length);
+          }
+        } catch (_) {}
+      };
+      es.onerror = () => { es.close(); setTimeout(connect, 5000); };
+    };
+    connect();
+    return () => { if (es) es.close(); };
   }, []);
 
   const getInitials = (name) => {
@@ -132,10 +153,12 @@ export default function DashboardLayout({ children }) {
             <nav className="space-y-1">
               {section1Items.map((item) => {
                 const isActive = pathname === item.href;
+                const showBadge = item.href === "/alerts" && unreadCount > 0;
                 return (
                   <Link 
                     key={item.href} 
                     href={item.href} 
+                    onClick={() => item.href === "/alerts" && setUnreadCount(0)}
                     className={`flex items-center space-x-3 px-3 py-2 rounded-xl transition-all duration-200 ${
                       isActive 
                         ? "bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 shadow-sm" 
@@ -143,7 +166,12 @@ export default function DashboardLayout({ children }) {
                     }`}
                   >
                     <item.icon className={`w-4 h-4 ${isActive ? 'text-indigo-400' : 'text-gray-500'}`} />
-                    <span className="text-xs font-semibold">{item.label}</span>
+                    <span className="text-xs font-semibold flex-1">{item.label}</span>
+                    {showBadge && (
+                      <span className="min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-black px-1 animate-pulse">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -235,6 +263,9 @@ export default function DashboardLayout({ children }) {
           {children}
         </div>
       </main>
+
+      {/* Global real-time alert toast stack — appears on every dashboard page */}
+      <RealTimeAlertToasts />
     </div>
   );
 }

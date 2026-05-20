@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
-import { ShieldAlert, MapPin, Clock, Laptop, CheckCircle2 } from "lucide-react";
+import { ShieldAlert, MapPin, Clock, Laptop, CheckCircle2, Wifi, RefreshCw } from "lucide-react";
 
 export default function AlertsPage() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [liveStatus, setLiveStatus] = useState("connecting"); // "connecting" | "live" | "reconnecting"
 
-  const fetchAlerts = async () => {
+  const fetchAlerts = useCallback(async () => {
     try {
       const res = await fetch("/api/alerts");
       const data = await res.json();
@@ -20,10 +21,44 @@ export default function AlertsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
+  // Initial load
   useEffect(() => {
     fetchAlerts();
+  }, [fetchAlerts]);
+
+  // SSE real-time subscription — new alerts prepended to the table instantly
+  useEffect(() => {
+    let es;
+    const connect = () => {
+      setLiveStatus("connecting");
+      es = new EventSource("/api/alerts/stream");
+
+      es.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.type === "connected") {
+            setLiveStatus("live");
+          } else if (payload.type === "new_alerts" && payload.alerts?.length > 0) {
+            setLiveStatus("live");
+            setAlerts(prev => {
+              const existingIds = new Set(prev.map(a => a._id));
+              const incoming = payload.alerts.filter(a => !existingIds.has(a._id));
+              return [...incoming, ...prev];
+            });
+          }
+        } catch (_) {}
+      };
+
+      es.onerror = () => {
+        setLiveStatus("reconnecting");
+        es.close();
+        setTimeout(connect, 5000);
+      };
+    };
+    connect();
+    return () => { if (es) es.close(); };
   }, []);
 
   const resolveAlert = async (id) => {
@@ -49,12 +84,25 @@ export default function AlertsPage() {
             <h1 className="text-2xl font-bold tracking-tight text-white select-none">Security Incidents & Threat Center</h1>
             <p className="text-gray-500 text-xs mt-1">Review active and resolved behavioral threat alerts, geovelocity anomalies, and multi-failure sessions.</p>
           </div>
-          <button 
-            onClick={fetchAlerts}
-            className="px-3 py-1 bg-white/[0.02] text-gray-300 border border-white/[0.06] hover:bg-white/[0.06] hover:text-white rounded-xl text-xs font-semibold transition-colors"
-          >
-            Refresh Threat Inbox
-          </button>
+          <div className="flex items-center space-x-3">
+            {/* Live SSE status badge */}
+            <div className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border text-[10px] font-bold uppercase tracking-wider ${
+              liveStatus === "live" 
+                ? "bg-green-500/10 border-green-500/20 text-green-400"
+                : liveStatus === "reconnecting"
+                ? "bg-yellow-500/10 border-yellow-500/20 text-yellow-400"
+                : "bg-white/[0.03] border-white/[0.08] text-gray-500"
+            }`}>
+              {liveStatus === "live" ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+              ) : liveStatus === "reconnecting" ? (
+                <RefreshCw className="w-3 h-3 animate-spin" />
+              ) : (
+                <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-pulse" />
+              )}
+              <span>{liveStatus === "live" ? "Live Stream" : liveStatus === "reconnecting" ? "Reconnecting..." : "Connecting..."}</span>
+            </div>
+          </div>
         </div>
 
         {loading ? (
